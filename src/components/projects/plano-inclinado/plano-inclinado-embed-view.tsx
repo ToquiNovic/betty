@@ -67,7 +67,10 @@ export function PlanoInclinadoEmbedView() {
   const searchParams = useSearchParams();
 
   const sensorId = useMemo(
-    () => searchParams.get('sensorId')?.trim() || '',
+    () =>
+      searchParams.get('sensorId')?.trim() ||
+      searchParams.get('sensor')?.trim() ||
+      '',
     [searchParams]
   );
   const embedToken = useMemo(

@@ -74,7 +74,7 @@ export function RealtimeTelemetryChart({ dataHistory }: RealtimeTelemetryChartPr
           </div>
           <div>
             <CardTitle className="text-sm font-bold tracking-tight text-foreground">
-              Gráfica Dinámica: Velocidad (\(v\)) y Aceleración (\(a\)) en Tiempo Real
+              Gráfica Dinámica: Velocidad (v) y Aceleración (a) en Tiempo Real
             </CardTitle>
             <p className="text-[11px] text-muted-foreground font-mono">
               Perfil cinemático y adquisición en microsegundos | Muestras: {dataHistory.length}

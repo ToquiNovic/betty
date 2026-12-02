@@ -7,6 +7,10 @@ import { SerialControlPanel, RielTelemetryPacketData } from './serial-control-pa
 import { RealtimeTelemetryChart, RielTelemetryPoint } from './realtime-telemetry-chart';
 import { MathematicalModelCard } from './mathematical-model-card';
 import { useSensorRealtime } from '@/hooks/use-sensor-realtime';
+import {
+  normalizeRielNewtonPayload,
+  RIEL_DEFAULT_MASS_KG,
+} from '@/lib/riel-newton-telemetry';
 import { Button } from '@/components/ui/button';
 import { Activity, AlertTriangle, Unlock, Wifi, Usb, Bluetooth, RotateCcw } from 'lucide-react';
 import { toast } from '@/lib/toast';
@@ -21,7 +25,7 @@ export function RielNewtonVisualizer({
   // Estado cinemático del riel
   const [leverPosition, setLeverPosition] = useState<number>(1);
   const [servoAngle, setServoAngle] = useState<number>(0);
-  const [cartMassKg, setCartMassKg] = useState<number>(0.15); // 150g
+  const [cartMassKg, setCartMassKg] = useState<number>(RIEL_DEFAULT_MASS_KG); // 30g por defecto (ajustable o inferido de F/a)
   const [distanceMeters, setDistanceMeters] = useState<number>(0.475); // 47.5 cm
 
   // Métricas de telemetría de Newton
@@ -72,19 +76,58 @@ export function RielNewtonVisualizer({
   // Conexión en tiempo real con Betty IoT Platform vía WebSocket
   const { latestData, isConnected: isWebSocketConnected } = useSensorRealtime(sensorId);
 
-  // Procesar telemetría entrante de Betty WebSocket Cloud
+  // Procesar telemetría entrante de Betty WebSocket Cloud (ESP32 y Metaverso OpenSim)
   useEffect(() => {
     if (!latestData || !latestData.payload) return;
-    const p = latestData.payload as Record<string, any>;
+    const norm = normalizeRielNewtonPayload(
+      latestData.payload,
+      latestData.originType,
+      cartMassKg,
+      distanceMeters
+    );
+    if (!norm.hasTelemetry) return;
 
-    if (p.v_final !== undefined || p.v_avg !== undefined || p.force !== undefined) {
-      const dt = Number(p.t_total ?? p.dt ?? 0);
-      const vAvg = Number(p.v_avg ?? 0);
-      const vFinal = Number(p.v_final ?? 0);
-      const acc = Number(p.acc ?? 0);
-      const force = Number(p.force ?? 0);
-      const ek = Number(p.ek ?? 0);
-      const mom = Number(p.p ?? 0);
+    if (norm.isReset) {
+      setImpactDetected(false);
+      setInTransit(false);
+      setTransitProgress(0);
+      setServoAngle(norm.servoAngle ?? 0);
+      if (norm.muesca !== undefined) setLeverPosition(norm.muesca);
+      setFinalVelocity(0);
+      setAverageVelocity(0);
+      setAcceleration(0);
+      setNetForce(0);
+      setKineticEnergy(0);
+      setMomentum(0);
+      setTransitTimeSeconds(0);
+      setSensorsState({ s1: true, s2: false, s3: false, s4: false, fsr: false });
+      return;
+    }
+
+    if (norm.massKg !== undefined) setCartMassKg(norm.massKg);
+    if (norm.distanceMeters !== undefined) setDistanceMeters(norm.distanceMeters);
+    if (norm.muesca !== undefined) setLeverPosition(norm.muesca);
+    if (norm.servoAngle !== undefined) setServoAngle(norm.servoAngle);
+
+    if (norm.inTransit === true && norm.impactConfirmed !== true) {
+      setInTransit(true);
+      setImpactDetected(false);
+      setTransitProgress(0.35);
+      setSensorsState({ s1: false, s2: true, s3: true, s4: false, fsr: false });
+    }
+
+    if (
+      norm.finalVelocity !== undefined ||
+      norm.averageVelocity !== undefined ||
+      norm.netForce !== undefined
+    ) {
+      const dt = norm.transitTimeSeconds ?? 0;
+      const vAvg = norm.averageVelocity ?? 0;
+      const vFinal = norm.finalVelocity ?? 0;
+      const acc = norm.acceleration ?? 0;
+      const force = norm.netForce ?? 0;
+      const ek = norm.kineticEnergy ?? 0;
+      const mom = norm.momentum ?? 0;
 
       setTransitTimeSeconds(dt);
       setAverageVelocity(vAvg);
@@ -93,9 +136,13 @@ export function RielNewtonVisualizer({
       setNetForce(force);
       setKineticEnergy(ek);
       setMomentum(mom);
-      setImpactDetected(true);
-      setInTransit(false);
-      setTransitProgress(1.0);
+
+      if (norm.impactConfirmed !== false && !norm.inTransit) {
+        setImpactDetected(true);
+        setInTransit(false);
+        setTransitProgress(1.0);
+        setSensorsState({ s1: false, s2: false, s3: false, s4: false, fsr: true });
+      }
 
       setTelemetryHistory((prev) => {
         const next = [
@@ -104,7 +151,7 @@ export function RielNewtonVisualizer({
             timeMs: dt * 1000,
             velocity: vFinal,
             acceleration: acc,
-            position: distanceMeters,
+            position: norm.distanceMeters ?? distanceMeters,
             force,
             timestamp: Date.now(),
           },
@@ -113,7 +160,7 @@ export function RielNewtonVisualizer({
         return next;
       });
     }
-  }, [latestData, distanceMeters]);
+  }, [latestData, cartMassKg, distanceMeters]);
 
   // Manejar paquetes desde Web Serial, BLE o Simulador local
   const handleTelemetryPacket = useCallback(
@@ -328,11 +375,25 @@ export function RielNewtonVisualizer({
       {/* Modelo Matemático KaTeX de la Segunda Ley de Newton */}
       <MathematicalModelCard
         cartMassKg={cartMassKg}
+        averageVelocity={averageVelocity}
         finalVelocity={finalVelocity}
         acceleration={acceleration}
         netForce={netForce}
         transitTimeSeconds={transitTimeSeconds}
         distanceMeters={distanceMeters}
+        kineticEnergy={kineticEnergy}
+        momentum={momentum}
+        muesca={leverPosition}
+        experimentState={
+          inTransit ? 'running' : impactDetected ? 'impact' : 'idle'
+        }
+        originType={
+          hasLiveTelemetry
+            ? latestData?.originType === 'metaverso'
+              ? 'metaverso'
+              : 'sensor'
+            : undefined
+        }
       />
     </div>
   );
