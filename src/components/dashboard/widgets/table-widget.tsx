@@ -17,18 +17,31 @@ import { format } from 'date-fns';
 interface TableWidgetProps {
   widget: DashboardWidget;
   latestReading?: SensorData;
+  liveHistory?: SensorData[];
 }
 
-export function TableWidget({ widget, latestReading }: TableWidgetProps) {
-  const { data: historicalData } = useSensorData(widget.sensorId, { limit: 10 });
+export function TableWidget({ widget, latestReading, liveHistory = [] }: TableWidgetProps) {
+  const hasPublicHistory = Array.isArray(widget.recentHistory);
+  const { data: historicalData } = useSensorData(
+    hasPublicHistory ? null : widget.sensorId,
+    { limit: 10 }
+  );
 
   const rows = React.useMemo(() => {
-    const all = [...historicalData];
+    const base = hasPublicHistory ? widget.recentHistory! : historicalData;
+    const all = [...base];
+    for (const item of liveHistory) {
+      if (!all.some((d) => d.id === item.id)) {
+        all.push(item);
+      }
+    }
     if (latestReading && !all.some((d) => d.id === latestReading.id)) {
       all.unshift(latestReading);
     }
-    return all.slice(0, 10);
-  }, [historicalData, latestReading]);
+    return [...all]
+      .sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime())
+      .slice(0, 10);
+  }, [hasPublicHistory, widget.recentHistory, historicalData, liveHistory, latestReading]);
 
   return (
     <Card className="h-full flex flex-col justify-between border shadow-sm overflow-hidden">

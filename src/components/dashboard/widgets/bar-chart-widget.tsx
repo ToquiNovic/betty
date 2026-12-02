@@ -14,39 +14,48 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { format } from 'date-fns';
+import { getNumericMetricValue } from '@/lib/sensor-metrics';
 
 interface BarChartWidgetProps {
   widget: DashboardWidget;
   latestReading?: SensorData;
+  liveHistory?: SensorData[];
 }
 
-export function BarChartWidget({ widget, latestReading }: BarChartWidgetProps) {
+export function BarChartWidget({ widget, latestReading, liveHistory = [] }: BarChartWidgetProps) {
   const metricKey = widget.config?.metricKey || 'value';
   const unit = widget.config?.unit || '';
 
-  const { data: historicalData } = useSensorData(widget.sensorId, { limit: 15 });
+  const hasPublicHistory = Array.isArray(widget.recentHistory);
+  const { data: historicalData } = useSensorData(
+    hasPublicHistory ? null : widget.sensorId,
+    { limit: 15 }
+  );
 
   const chartData = useMemo(() => {
-    const all = [...historicalData];
+    const base = hasPublicHistory ? widget.recentHistory! : historicalData;
+    const all = [...base];
+    for (const item of liveHistory) {
+      if (!all.some((d) => d.id === item.id)) {
+        all.push(item);
+      }
+    }
     if (latestReading && !all.some((d) => d.id === latestReading.id)) {
       all.unshift(latestReading);
     }
 
     return all
-      .slice(0, 12)
       .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime())
+      .slice(-12)
       .map((item) => {
-        const val =
-          item.payload && typeof item.payload === 'object'
-            ? (item.payload as Record<string, unknown>)[metricKey]
-            : null;
+        const val = getNumericMetricValue(item.payload, metricKey);
         return {
           time: format(new Date(item.recordedAt), 'HH:mm'),
-          value: typeof val === 'number' ? val : null,
+          value: val,
         };
       })
       .filter((d) => d.value !== null);
-  }, [historicalData, latestReading, metricKey]);
+  }, [hasPublicHistory, widget.recentHistory, historicalData, liveHistory, latestReading, metricKey]);
 
   return (
     <Card className="h-full flex flex-col justify-between border shadow-sm">

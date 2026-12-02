@@ -24,8 +24,10 @@ import {
   ArrowLeft,
   Globe,
   Lock,
+  MonitorPlay,
 } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { MetaverseEmbedDialog } from '@/components/sensors/metaverse-embed-dialog';
 
 export default function DashboardDetailPage() {
   const t = useTranslations('dashboards');
@@ -35,10 +37,11 @@ export default function DashboardDetailPage() {
   const dashboardId = Array.isArray(params?.id) ? params.id[0] : (params?.id as string);
 
   const { dashboard, isLoading, mutate } = useDashboard(dashboardId);
-  const { getReadingForSensor } = useDashboardRealtime(dashboardId);
+  const { getReadingForSensor, getHistoryForSensor } = useDashboardRealtime(dashboardId);
 
   const [isEditMode, setIsEditMode] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showMetaverseDialog, setShowMetaverseDialog] = useState(false);
 
   const handleTogglePublish = async (isPublic: boolean) => {
     try {
@@ -153,15 +156,27 @@ export default function DashboardDetailPage() {
           </div>
 
           {dashboard.isPublic && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleShareLink}
-              className="gap-1.5 text-xs h-8"
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              <span>{t('shareLink')}</span>
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowMetaverseDialog(true)}
+                className="gap-1.5 text-xs h-8 border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+              >
+                <MonitorPlay className="h-3.5 w-3.5" />
+                <span>Ver en Metaverso</span>
+              </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleShareLink}
+                className="gap-1.5 text-xs h-8"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                <span>{t('shareLink')}</span>
+              </Button>
+            </>
           )}
 
           <AddWidgetDialog dashboardId={dashboardId} onSuccess={() => mutate()} />
@@ -209,6 +224,7 @@ export default function DashboardDetailPage() {
                 <WidgetRenderer
                   widget={widget}
                   latestReading={liveData}
+                  liveHistory={getHistoryForSensor(widget.sensorId)}
                   isEditMode={isEditMode}
                   onDelete={handleDeleteWidget}
                 />
@@ -227,6 +243,15 @@ export default function DashboardDetailPage() {
         confirmLabel={common('delete')}
         variant="destructive"
         onConfirm={handleDeleteDashboard}
+      />
+
+      {/* Metaverse MOAP Embed Modal */}
+      <MetaverseEmbedDialog
+        open={showMetaverseDialog}
+        onOpenChange={setShowMetaverseDialog}
+        mode="dashboard"
+        targetId={dashboard.id}
+        targetName={dashboard.name}
       />
     </div>
   );

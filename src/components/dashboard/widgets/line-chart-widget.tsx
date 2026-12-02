@@ -14,40 +14,50 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { format } from 'date-fns';
+import { getNumericMetricValue } from '@/lib/sensor-metrics';
 
 interface LineChartWidgetProps {
   widget: DashboardWidget;
   latestReading?: SensorData;
+  liveHistory?: SensorData[];
 }
 
-export function LineChartWidget({ widget, latestReading }: LineChartWidgetProps) {
+export function LineChartWidget({ widget, latestReading, liveHistory = [] }: LineChartWidgetProps) {
   const metricKey = widget.config?.metricKey || 'value';
   const unit = widget.config?.unit || '';
   const color = widget.config?.color || 'var(--color-primary)';
   const gradientId = `gradient-${widget.id}`;
 
-  const { data: historicalData } = useSensorData(widget.sensorId, { limit: 30 });
+  const hasPublicHistory = Array.isArray(widget.recentHistory);
+  const { data: historicalData } = useSensorData(
+    hasPublicHistory ? null : widget.sensorId,
+    { limit: 30 }
+  );
 
   const chartData = useMemo(() => {
-    const all = [...historicalData];
+    const base = hasPublicHistory ? widget.recentHistory! : historicalData;
+    const all = [...base];
+    for (const item of liveHistory) {
+      if (!all.some((d) => d.id === item.id)) {
+        all.push(item);
+      }
+    }
     if (latestReading && !all.some((d) => d.id === latestReading.id)) {
       all.unshift(latestReading);
     }
 
     return all
       .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime())
+      .slice(-30)
       .map((item) => {
-        const val =
-          item.payload && typeof item.payload === 'object'
-            ? (item.payload as Record<string, unknown>)[metricKey]
-            : null;
+        const val = getNumericMetricValue(item.payload, metricKey);
         return {
           time: format(new Date(item.recordedAt), 'HH:mm:ss'),
-          value: typeof val === 'number' ? val : null,
+          value: val,
         };
       })
       .filter((d) => d.value !== null);
-  }, [historicalData, latestReading, metricKey]);
+  }, [hasPublicHistory, widget.recentHistory, historicalData, liveHistory, latestReading, metricKey]);
 
   return (
     <Card className="h-full flex flex-col justify-between border border-border/70 shadow-sm overflow-hidden bg-card/90 backdrop-blur-sm">

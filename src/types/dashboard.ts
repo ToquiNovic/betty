@@ -34,6 +34,7 @@ export interface DashboardWidget {
   position: WidgetPosition;
   createdAt: string;
   latestReading?: SensorData;
+  recentHistory?: SensorData[];
 }
 
 export interface Dashboard {

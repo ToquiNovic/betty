@@ -15,6 +15,7 @@ import { Trash2 } from 'lucide-react';
 interface WidgetRendererProps {
   widget: DashboardWidget;
   latestReading?: SensorData;
+  liveHistory?: SensorData[];
   isEditMode?: boolean;
   onDelete?: (widgetId: string) => void;
 }
@@ -22,6 +23,7 @@ interface WidgetRendererProps {
 export function WidgetRenderer({
   widget,
   latestReading,
+  liveHistory,
   isEditMode = false,
   onDelete,
 }: WidgetRendererProps) {
@@ -30,13 +32,31 @@ export function WidgetRenderer({
       case 'metric':
         return <MetricWidget widget={widget} latestReading={latestReading} />;
       case 'line_chart':
-        return <LineChartWidget widget={widget} latestReading={latestReading} />;
+        return (
+          <LineChartWidget
+            widget={widget}
+            latestReading={latestReading}
+            liveHistory={liveHistory}
+          />
+        );
       case 'bar_chart':
-        return <BarChartWidget widget={widget} latestReading={latestReading} />;
+        return (
+          <BarChartWidget
+            widget={widget}
+            latestReading={latestReading}
+            liveHistory={liveHistory}
+          />
+        );
       case 'gauge':
         return <GaugeWidget widget={widget} latestReading={latestReading} />;
       case 'table':
-        return <TableWidget widget={widget} latestReading={latestReading} />;
+        return (
+          <TableWidget
+            widget={widget}
+            latestReading={latestReading}
+            liveHistory={liveHistory}
+          />
+        );
       case 'map':
         return <MapWidget widget={widget} latestReading={latestReading} />;
       case 'metaverse_region':

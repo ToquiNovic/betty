@@ -19,7 +19,7 @@ export default function PublicDashboardViewPage() {
   const dashboardId = Array.isArray(params?.id) ? params.id[0] : (params?.id as string);
 
   const { dashboard, isLoading } = usePublicDashboard(dashboardId);
-  const { getReadingForSensor } = useDashboardRealtime(dashboardId);
+  const { getReadingForSensor, getHistoryForSensor } = useDashboardRealtime(dashboardId);
 
   if (isLoading) {
     return (
@@ -105,6 +105,7 @@ export default function PublicDashboardViewPage() {
                   <WidgetRenderer
                     widget={widget}
                     latestReading={liveData}
+                    liveHistory={getHistoryForSensor(widget.sensorId)}
                     isEditMode={false}
                   />
                 </div>

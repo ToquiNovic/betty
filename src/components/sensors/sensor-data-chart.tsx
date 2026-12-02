@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { Activity, LineChart as ChartIcon } from 'lucide-react';
 import { format } from 'date-fns';
+import { extractNumericMetricKeys, getNumericMetricValue } from '@/lib/sensor-metrics';
 
 interface SensorDataChartProps {
   data: SensorData[];
@@ -33,20 +34,8 @@ export function SensorDataChart({
   sensorName = 'Sensor',
   defaultMetricKey,
 }: SensorDataChartProps) {
-  // Automatically discover available numeric keys in payload records
-  const availableKeys = useMemo(() => {
-    const keys = new Set<string>();
-    data.forEach((item) => {
-      if (item.payload && typeof item.payload === 'object') {
-        Object.entries(item.payload).forEach(([k, v]) => {
-          if (typeof v === 'number') {
-            keys.add(k);
-          }
-        });
-      }
-    });
-    return Array.from(keys);
-  }, [data]);
+  // Automatically discover available numeric keys in payload records (top-level + payload.metrics)
+  const availableKeys = useMemo(() => extractNumericMetricKeys(data), [data]);
 
   const [userSelectedKey, setUserSelectedKey] = useState<string | null>(null);
 
@@ -63,15 +52,12 @@ export function SensorDataChart({
     return [...data]
       .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime())
       .map((item) => {
-        const val =
-          item.payload && typeof item.payload === 'object'
-            ? (item.payload as Record<string, unknown>)[selectedKey]
-            : null;
+        const val = getNumericMetricValue(item.payload, selectedKey);
 
         return {
           time: format(new Date(item.recordedAt), 'HH:mm:ss'),
           timestamp: new Date(item.recordedAt).getTime(),
-          value: typeof val === 'number' ? val : null,
+          value: val,
           originType: item.originType,
         };
       })

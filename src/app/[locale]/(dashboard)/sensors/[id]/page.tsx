@@ -29,9 +29,12 @@ import {
   Settings,
   Copy,
   Check,
+  MonitorPlay,
 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { SensorSettingsForm } from '@/components/sensors/sensor-settings-form';
+import { MetaverseEmbedDialog } from '@/components/sensors/metaverse-embed-dialog';
+import { extractNumericMetricKeys } from '@/lib/sensor-metrics';
 
 export default function SensorDetailPage() {
   const t = useTranslations('sensors');
@@ -59,7 +62,13 @@ export default function SensorDetailPage() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [rotatedKeyData, setRotatedKeyData] = useState<{ rawApiKey: string } | null>(null);
   const [showRotatedKeyModal, setShowRotatedKeyModal] = useState(false);
+  const [showMetaverseDialog, setShowMetaverseDialog] = useState(false);
   const [copiedTopic, setCopiedTopic] = useState(false);
+
+  const availableMetrics = React.useMemo(
+    () => extractNumericMetricKeys(allReadings),
+    [allReadings]
+  );
 
   const handleRotateKey = async () => {
     try {
@@ -146,6 +155,16 @@ export default function SensorDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowMetaverseDialog(true)}
+            className="gap-1.5 text-xs h-8 border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+          >
+            <MonitorPlay className="h-3.5 w-3.5" />
+            <span>Ver en Metaverso</span>
+          </Button>
+
           <Button
             variant="outline"
             size="sm"
@@ -296,6 +315,20 @@ export default function SensorDetailPage() {
           mqttTopic={sensor.mqttTopic}
         />
       )}
+
+      {/* Metaverse MOAP Embed Modal */}
+      <MetaverseEmbedDialog
+        open={showMetaverseDialog}
+        onOpenChange={setShowMetaverseDialog}
+        mode="sensor"
+        targetId={sensor.id}
+        targetName={sensor.name}
+        availableMetrics={availableMetrics}
+        initialPublicEmbed={Boolean(
+          (sensor.metadata as Record<string, unknown> | null)?.public_embed
+        )}
+        onSensorUpdated={mutateSensor}
+      />
     </div>
   );
 }
